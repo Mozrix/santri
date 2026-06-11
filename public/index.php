@@ -1,105 +1,116 @@
 <?php
-require_once __DIR__ . '/../includes/bootstrap.php';
+    session_start();
 
-$activePage = 'home';
-$pageTitle  = 'Beranda';
+    require __DIR__ . "/../app/Core/AutoLoader.php";
+    require __DIR__ . '/../config/app.php';
+    require __DIR__ . '/../config/database.php';
 
-$polis = Poli::all(true);
+    \App\Model\Antrian::expireStale();
 
-require __DIR__ . '/../includes/header_public.php';
+    $uri    = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+    $method = $_SERVER['REQUEST_METHOD'];
+
+    $base = '/santri-belajar/public';
+    if (str_starts_with($uri, $base)) {
+        $uri = substr($uri, strlen($base));
+    }
+    $uri = $uri === '' ? '/' : $uri;
+
+    $routes = [
+        'GET /'         => ['App\Controllers\HomeController', 'index'],
+
+        'GET /login'    => ['App\Controllers\AuthController', 'showLogin',    'guest'],
+        'POST /login'   => ['App\Controllers\AuthController', 'login',        'guest'],
+        'GET /register' => ['App\Controllers\AuthController', 'showRegister', 'guest'],
+        'POST /register'=> ['App\Controllers\AuthController', 'register',     'guest'],
+        'GET /logout'   => ['App\Controllers\AuthController', 'logout'],
+
+        'GET /dashboard'         => ['App\Controllers\DashboardController', 'index', 'auth'],
+        'GET /daftar'            => ['App\Controllers\AntreanController', 'daftar', 'auth'],
+        'POST /daftar'           => ['App\Controllers\AntreanController', 'daftarProcess', 'auth'],
+        'GET /antrean'           => ['App\Controllers\AntreanController', 'status', 'auth'],
+        'POST /antrean/cancel'   => ['App\Controllers\AntreanController', 'cancel', 'auth'],
+        'GET /riwayat'           => ['App\Controllers\AntreanController', 'riwayat', 'auth'],
+
+        'GET /profile'           => ['App\Controllers\ProfileController', 'index', 'auth'],
+        'POST /profile'          => ['App\Controllers\ProfileController', 'update', 'auth'],
+        'POST /profile/password' => ['App\Controllers\ProfileController', 'changePassword', 'auth'],
+
+        'GET /api/queue/status' => ['App\Controllers\Api\QueueController', 'status', 'auth'],
+        'GET /api/queue/live'   => ['App\Controllers\Api\QueueController', 'live'],
+
+        'GET /admin/login'  => ['App\Controllers\Admin\AuthController', 'showLogin', 'guest'],
+        'POST /admin/login' => ['App\Controllers\Admin\AuthController', 'login',     'guest'],
+        'GET /admin/logout' => ['App\Controllers\Admin\AuthController', 'logout'],
+
+        'GET /admin'       => ['App\Controllers\Admin\DashboardController', 'index', 'staff'],
+
+        'GET /admin/antrean' => ['App\Controllers\Admin\AntreanController', 'index', 'staff'],
+
+        'GET /admin/walkin'  => ['App\Controllers\Admin\WalkinController', 'index', 'staff'],
+        'POST /admin/walkin' => ['App\Controllers\Admin\WalkinController', 'store', 'staff'],
+
+        'GET /admin/poli'              => ['App\Controllers\Admin\PoliController', 'index', 'staff'],
+        'GET /admin/poli/create'       => ['App\Controllers\Admin\PoliController', 'create', 'staff'],
+        'POST /admin/poli'             => ['App\Controllers\Admin\PoliController', 'store', 'staff'],
+        'GET /admin/poli/{id}/edit'    => ['App\Controllers\Admin\PoliController', 'edit', 'staff'],
+        'POST /admin/poli/{id}'        => ['App\Controllers\Admin\PoliController', 'update', 'staff'],
+        'POST /admin/poli/{id}/delete' => ['App\Controllers\Admin\PoliController', 'delete', 'staff'],
+
+        'GET /admin/dokter'              => ['App\Controllers\Admin\DokterController', 'index', 'staff'],
+        'GET /admin/dokter/create'       => ['App\Controllers\Admin\DokterController', 'create', 'staff'],
+        'POST /admin/dokter'             => ['App\Controllers\Admin\DokterController', 'store', 'staff'],
+        'GET /admin/dokter/{id}/edit'    => ['App\Controllers\Admin\DokterController', 'edit', 'staff'],
+        'POST /admin/dokter/{id}'        => ['App\Controllers\Admin\DokterController', 'update', 'staff'],
+        'POST /admin/dokter/{id}/delete' => ['App\Controllers\Admin\DokterController', 'delete', 'staff'],
+
+        'GET /admin/jadwal'         => ['App\Controllers\Admin\JadwalController', 'index', 'staff'],
+        'POST /admin/jadwal'        => ['App\Controllers\Admin\JadwalController', 'upsert', 'staff'],
+        'POST /admin/jadwal/delete' => ['App\Controllers\Admin\JadwalController', 'delete', 'staff'],
+
+        'GET /admin/pasien'              => ['App\Controllers\Admin\PasienController', 'index', 'staff'],
+        'POST /admin/pasien/{id}/delete' => ['App\Controllers\Admin\PasienController', 'delete', 'staff'],
+
+        'GET /dokter/loket'                 => ['App\Controllers\Dokter\LoketController', 'index',       'dokter'],
+        'POST /dokter/loket/{id}/call'      => ['App\Controllers\Dokter\LoketController', 'call',        'dokter'],
+        'POST /dokter/loket/{id}/progress'  => ['App\Controllers\Dokter\LoketController', 'progress',    'dokter'],
+        'POST /dokter/loket/{id}/done'      => ['App\Controllers\Dokter\LoketController', 'done',        'dokter'],
+        'POST /dokter/loket/{id}/skip'      => ['App\Controllers\Dokter\LoketController', 'skip',        'dokter'],
+        'POST /dokter/loket/{id}/done-next' => ['App\Controllers\Dokter\LoketController', 'doneAndNext', 'dokter'],
+        'POST /dokter/loket/{id}/recall'    => ['App\Controllers\Dokter\LoketController', 'recall',      'dokter'],
+        'POST /dokter/loket/tutup'          => ['App\Controllers\Dokter\LoketController', 'tutup',       'dokter'],
+        'POST /dokter/loket/buka'           => ['App\Controllers\Dokter\LoketController', 'buka',        'dokter'],
+
+    ];
+
+    $matched = null;
+    $params  = [];
+
+    foreach ($routes as $key => $handler) {
+        [$routeMethod, $pattern] = explode(' ', $key, 2);
+        if ($routeMethod !== $method) continue;
+
+        $regex = preg_replace('#\{([a-zA-Z0-9_]+)\}#', '([^/]+)', $pattern);
+        if (preg_match("#^{$regex}$#", $uri, $matches)) {
+            $matched = $handler;
+            array_shift($matches);
+            $params = $matches;
+            break;
+        }
+    }
+
+    if ($matched === null) {
+        http_response_code(404);
+        echo "<h1>404 Not Found</h1><p>{$method} {$uri}</p>";
+        exit;
+    }
+
+    [$controllerClass, $controllerMethod] = $matched;
+
+    if (isset($matched[2])) {
+        \App\Core\Middleware::run($matched[2]);
+    }
+
+    $controller = new $controllerClass();
+    call_user_func_array([$controller, $controllerMethod], $params);
 ?>
-
-<section class="hero">
-  <div>
-    <div class="hero-tag">
-      <span class="dot"></span> Layanan antrean 24 jam
-    </div>
-    <h1>Antre dari rumah,<br>tiba tepat <em>giliran Anda.</em></h1>
-    <p class="hero-lede">
-      Daftarkan diri ke poli pilihan, pantau nomor antrean, dan hemat waktu tunggu
-      di rumah sakit. Tanpa aplikasi tambahan.
-    </p>
-    <div class="hero-ctas">
-      <a class="btn btn-dark btn-lg" href="<?= e(PUBLIC_URL) ?>/register.php">
-        Mulai daftar <?= icon('Arrow', 14) ?>
-      </a>
-      <a class="btn btn-outline btn-lg" href="<?= e(PUBLIC_URL) ?>/login.php">
-        Sudah punya akun
-      </a>
-    </div>
-    <div class="hero-trust">
-      <div>
-        <div class="trust-stat-value"><?= count($polis) ?></div>
-        <div class="trust-stat-label">Poli tersedia</div>
-      </div>
-      <div>
-        <div class="trust-stat-value">~8<span style="font-size: 14px; color: var(--ink-3);"> mnt</span></div>
-        <div class="trust-stat-label">Rata‑rata tunggu</div>
-      </div>
-      <div>
-        <div class="trust-stat-value">24/7</div>
-        <div class="trust-stat-label">Pendaftaran online</div>
-      </div>
-    </div>
-  </div>
-
-  <div>
-    <div class="ticket-preview">
-      <div class="ticket-head">
-        <div class="ticket-id">#UMU‑027</div>
-        <span class="chip chip-info"><span class="chip-dot"></span> Menunggu</span>
-      </div>
-      <div class="ticket-label">Poli Umum · dr. Ayu Larasati</div>
-      <div class="ticket-number-big">
-        <span class="ticket-prefix">UMU</span>027
-      </div>
-      <div class="ticket-timeline">
-        <span>Dipanggil UMU‑023</span>
-        <span>Est. 12 menit</span>
-      </div>
-      <div class="ticket-bar">
-        <div class="ticket-bar-fill" style="width: 60%;"></div>
-      </div>
-      <div class="ticket-foot">
-        <div class="ticket-person">
-          <div class="ticket-avatar">RW</div>
-          <div>
-            <div style="font-size: 13px; font-weight: 600;">Raihan Wijaya</div>
-            <div style="font-size: 11.5px; color: var(--ink-3);">via Aplikasi</div>
-          </div>
-        </div>
-        <div style="width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center;">
-          <?= icon('Arrow', 14) ?>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section id="layanan" style="padding: 40px 48px 60px; max-width: 1280px; margin: 0 auto;">
-  <div style="margin-bottom: 24px;">
-    <div class="muted" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px;">Poli tersedia</div>
-    <h2 style="font-size: 28px; margin: 0; letter-spacing: -0.02em; font-weight: 700;">
-      <?= count($polis) ?> layanan <span class="serif-italic">yang bisa</span> Anda daftarkan
-    </h2>
-  </div>
-  <div class="grid grid-3">
-    <?php foreach ($polis as $i => $p): ?>
-      <div class="<?= e(stripe_class($i)) ?>" style="padding: 18px;">
-        <div class="order-head">
-          <div class="order-num">#<?= str_pad((string)($i + 1), 2, '0', STR_PAD_LEFT) ?></div>
-          <span class="chip chip-neutral"><span class="chip-dot" style="background: var(--ok);"></span> <?= $p['is_open'] ? 'Buka' : 'Tutup' ?></span>
-        </div>
-        <div style="display: flex; gap: 12px; align-items: center; margin-top: 8px;">
-          <div class="option-ico" style="margin: 0; width: 36px; height: 36px;"><?= icon($p['icon'] ?: 'Stethoscope', 18) ?></div>
-          <div>
-            <div style="font-weight: 600; font-size: 14px;"><?= e($p['name']) ?></div>
-            <div class="muted" style="font-size: 12px;"><?= e($p['sub']) ?></div>
-          </div>
-        </div>
-      </div>
-    <?php endforeach; ?>
-  </div>
-</section>
-
-<?php require __DIR__ . '/../includes/footer_public.php'; ?>

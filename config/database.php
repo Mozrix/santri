@@ -1,37 +1,24 @@
 <?php
-// PDO MySQL connection factory
-require_once __DIR__ . '/config.php';
 
-define('DB_HOST', '127.0.0.1');
-define('DB_PORT', 3306);
-define('DB_NAME', 'santri_db');
-define('DB_USER', 'root');
-define('DB_PASS', '');
-define('DB_CHARSET', 'utf8mb4');
+date_default_timezone_set('Asia/Jakarta');
 
-function db(): PDO {
+function db(): PDO
+{
     static $pdo = null;
-    if ($pdo !== null) return $pdo;
-
-    $dsn = sprintf(
-        'mysql:host=%s;port=%d;dbname=%s;charset=%s',
-        DB_HOST, DB_PORT, DB_NAME, DB_CHARSET
-    );
-    $opts = [
-        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES   => false,
-        PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
-    ];
+    if ($pdo) return $pdo;
     try {
-        $pdo = new PDO($dsn, DB_USER, DB_PASS, $opts);
+        $pdo = new PDO(
+            'mysql:host=127.0.0.1;dbname=santri_belajar;charset=utf8mb4',
+            'root',
+            '',
+            [
+                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            ]
+        );
+        $pdo->exec("SET time_zone = '+07:00'");
     } catch (PDOException $e) {
-        if (APP_DEBUG) {
-            die('Database error: ' . htmlspecialchars($e->getMessage()));
-        }
-        error_log('DB connection failed: ' . $e->getMessage());
-        http_response_code(500);
-        die('Sistem sedang sibuk. Silakan coba beberapa saat lagi.');
+        die('Database error: ' . $e->getMessage());
     }
+
     return $pdo;
 }
